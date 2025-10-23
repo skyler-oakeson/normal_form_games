@@ -3,6 +3,7 @@ from functools import reduce
 from dataclasses import dataclass
 from typing import Callable
 from enum import Enum
+import random
 import sys
 
 def main():
@@ -13,9 +14,8 @@ def main():
     print("pareto optimal", find_pareto_optimal(nfg))
     print("minimax", find_minimax(nfg))
     print("maximin", find_maximin(nfg))
-    repeated_play(nfg, 12, grim_trigger, defector)
+    repeated_play(nfg, 12, defector, jester)
     print(nfg)
-
 
 
 Rewards = tuple[int, int]
@@ -342,27 +342,16 @@ def read_game(source: str) -> NormalFormGame:
         return ng
 
 
-def find_most_equal_pareto(nfg: NormalFormGame) -> list[Moves]:
+def find_most_equal_pareto(nfg: NormalFormGame) -> Moves:
     pareto_optimal_moves = find_pareto_optimal(nfg)
 
     # assign an equality score to each pareto optimal choice
     equality_scores: dict[Moves, int] = { move: tuple_product(nfg.game[move]) for move in pareto_optimal_moves}
-    highest = max(equality_scores.values())
-
-    # choose set with the largest values
-    return [move for move, score in equality_scores.items() if score == highest]
+    return max(equality_scores, key=lambda k: equality_scores[k])
 
 
-
-def find_least_equal_pareto(nfg: NormalFormGame) -> list[Moves]:
-    pareto_optimal_moves = find_pareto_optimal(nfg)
-
-    # assign an equality score to each pareto optimal choice
-    equality_scores: dict[Moves, int] = { move: tuple_product(nfg.game[move]) for move in pareto_optimal_moves}
-    highest = min(equality_scores.values())
-
-    # choose set with the minimum values
-    return [move for move, score in equality_scores.items() if score == highest]
+def row_or_col_strat(move: Moves, player_type: PlayerType) -> str:
+    return move[0] if player_type is PlayerType.ROW else move[1]
 
 
 def tuple_difference(t: tuple[int, int]) -> int:
@@ -386,14 +375,13 @@ def repeated_play(nfg: NormalFormGame, iter: int, row_player: Player, col_player
     col_strat = col_player(nfg, PlayerType.COL)
 
     print("selfless", find_most_equal_pareto(nfg))
-    print("selfish", find_least_equal_pareto(nfg))
 
     for i in range(iter):
         row_choice = row_strat(prev_move)
         col_choice = col_strat(prev_move)
         curr_move = (row_choice, col_choice)
         row_reward, col_reward = nfg.game[curr_move]
-        print(curr_move, (row_reward, col_reward), "\n")
+        # print(curr_move, (row_reward, col_reward), "\n")
         row_player_score += row_reward
         col_player_score += col_reward
         prev_move = curr_move
@@ -401,33 +389,39 @@ def repeated_play(nfg: NormalFormGame, iter: int, row_player: Player, col_player
     print(f"Final Scores: row->{row_player_score}, col->{col_player_score}")
 
 
+def greatest_potential_util(nfg: NormalFormGame, player_type: PlayerType) -> str:
+    rewards: list[tuple[str, int]] = []
+    for ((row, col), (row_r, col_r)) in nfg.game.items():
+        if player_type is PlayerType.ROW:
+            rewards.append((row, row_r))
+        else:
+            rewards.append((col, col_r))
+
+    return reduce(lambda x, y: x if x[1] >= y[1] else y, rewards)[0]
+
+
 def grim_trigger(nfg: NormalFormGame, player_type: PlayerType) -> PlayerStrategy:
     betrayed = False
-    selfless_moves = find_most_equal_pareto(nfg)
-    selfish_moves = find_least_equal_pareto(nfg)
+    selfless = find_most_equal_pareto(nfg)
+    selfish = greatest_potential_util(nfg, player_type)
 
     def cooperate() -> str:
-        row, col = selfless_moves[0]
-        strat = row if player_type is PlayerType.ROW else col
+        strat = row_or_col_strat(selfless, player_type)
         print(f"{player_type}: cooperated and played {strat}")
         return strat
 
-
-    def defects() -> str:
-        row, col = selfish_moves[0]
-        strat = row if player_type is PlayerType.ROW else col
-        print(f"{player_type}: defected and played {strat}")
-        return strat
-
+    def defect() -> str:
+        print(f"{player_type}: defected and played {selfish}")
+        return selfish
 
     def analyze_and_move(prev_move: Moves | None) -> str:
         nonlocal betrayed
 
-        if prev_move in selfish_moves:
+        if prev_move != selfless and prev_move is not None:
             betrayed = True
 
         if betrayed:
-            return defects()
+            return defect()
         else:
             return cooperate()
 
@@ -438,7 +432,7 @@ def cooperator(nfg: NormalFormGame, player_type: PlayerType) -> PlayerStrategy:
     selfless_moves = find_most_equal_pareto(nfg)
 
     def cooperate() -> str:
-        row, col = selfless_moves[0]
+        row, col = selfless_moves
         strat = row if player_type is PlayerType.ROW else col
         print(f"{player_type}: cooperated and played {strat}")
         return strat
@@ -450,13 +444,11 @@ def cooperator(nfg: NormalFormGame, player_type: PlayerType) -> PlayerStrategy:
 
 
 def defector(nfg: NormalFormGame, player_type: PlayerType) -> PlayerStrategy:
-    selfish_moves = find_least_equal_pareto(nfg)
+    selfish = greatest_potential_util(nfg, player_type)
 
     def defect() -> str:
-        row, col = selfish_moves[0]
-        strat = row if player_type is PlayerType.ROW else col
-        print(f"{player_type}: defected and played {strat}")
-        return strat
+        print(f"{player_type}: defected and played {selfish}")
+        return selfish
 
     def analyze_and_move(_: Moves | None) -> str:
         return defect()
@@ -464,19 +456,77 @@ def defector(nfg: NormalFormGame, player_type: PlayerType) -> PlayerStrategy:
     return analyze_and_move
 
 
+def jester(nfg: NormalFormGame, player_type: PlayerType) -> PlayerStrategy:
+    selfish = greatest_potential_util(nfg, player_type)
+    selfless = find_most_equal_pareto(nfg)
 
-# def tit_for_2_tat_setup() -> PlayerStrategy:
-#     betrayed = 0
-#     def inner(nfg: NormalFormGame, prev_move: Moves | None) -> str:
-#         nonlocal betrayed
-#     return inner
-#
-#
-# def tit_for_tat_setup() -> PlayerStrategy:
-#     betrayed = 0
-#     def inner(nfg: NormalFormGame, prev_move: Moves | None) -> str:
-#         nonlocal betrayed
-#         pass
-#     return inner
+    def defect() -> str:
+        print(f"{player_type}: defected and played {selfish}")
+        return selfish
+
+    def cooperate() -> str:
+        strat = row_or_col_strat(selfless, player_type)
+        print(f"{player_type}: cooperated and played {strat}")
+        return strat
+
+    def analyze_and_move(_: Moves | None) -> str:
+        jest = random.choice([True, False])
+        if jest:
+            return defect()
+        else:
+            return cooperate()
+
+    return analyze_and_move
+
+
+def tit_for_2_tat(nfg: NormalFormGame, player_type: PlayerType) -> PlayerStrategy:
+    betrayed = 0
+    selfless = find_most_equal_pareto(nfg)
+    selfish = greatest_potential_util(nfg, player_type)
+
+    def cooperate() -> str:
+        strat = row_or_col_strat(selfless, player_type)
+        print(f"{player_type}: cooperated and played {strat}")
+        return strat
+
+    def defect() -> str:
+        print(f"{player_type}: defected and played {selfish}")
+        return selfish
+
+    def analyze_and_move(prev_move: Moves | None) -> str:
+        nonlocal betrayed
+
+        if prev_move != selfless and prev_move is not None:
+            betrayed += 1
+
+        if betrayed >= 2:
+            return defect()
+        else:
+            return cooperate()
+
+    return analyze_and_move
+
+
+def tit_for_tat(nfg: NormalFormGame, player_type: PlayerType) -> PlayerStrategy:
+    selfless = find_most_equal_pareto(nfg)
+    selfish = greatest_potential_util(nfg, player_type)
+
+    def cooperate() -> str:
+        strat = row_or_col_strat(selfless, player_type)
+        print(f"{player_type}: cooperated and played {strat}")
+        return strat
+
+    def defect() -> str:
+        print(f"{player_type}: defected and played {selfish}")
+        return selfish
+
+    def analyze_and_move(prev_move: Moves | None) -> str:
+        if prev_move != selfless and prev_move is not None:
+            return defect()
+        else:
+            return cooperate()
+
+    return analyze_and_move
 
 main()
+
