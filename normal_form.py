@@ -14,7 +14,7 @@ def main():
     print("pareto optimal", find_pareto_optimal(nfg))
     print("minimax", find_minimax(nfg))
     print("maximin", find_maximin(nfg))
-    repeated_play(nfg, 12, defector, jester)
+    repeated_play(nfg, 12, tit_for_tat, jester)
     print(nfg)
 
 
@@ -24,7 +24,6 @@ Moves = tuple[str, str]
 class PlayerType(Enum):
     ROW = "Row Player"
     COL = "Column Player"
-
 
 """
 This program is in a functional style. I treat the NormalFormGame as immutable. 
@@ -215,11 +214,11 @@ def find_pareto_optimal(nfg: NormalFormGame) -> set[Moves]:
 
 
 def find_strongly_dominated(nfg: NormalFormGame) -> set[str]:
-    all_moves = nfg.rows.union(nfg.cols)
-    strongly_dominated = all_moves.copy()
+    all_strats = nfg.rows.union(nfg.cols)
+    strongly_dominated = all_strats.copy()
 
-    for move in all_moves:
-        if optimal := optimal_res_to(nfg, move):
+    for strat in all_strats:
+        if optimal := optimal_res_to(nfg, strat):
             strongly_dominated.difference_update(optimal)
 
     return strongly_dominated
@@ -373,8 +372,6 @@ def repeated_play(nfg: NormalFormGame, iter: int, row_player: Player, col_player
     # Setup the players and get their strategies
     row_strat = row_player(nfg, PlayerType.ROW)
     col_strat = col_player(nfg, PlayerType.COL)
-
-    print("selfless", find_most_equal_pareto(nfg))
 
     for i in range(iter):
         row_choice = row_strat(prev_move)
