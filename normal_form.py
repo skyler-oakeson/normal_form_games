@@ -7,15 +7,20 @@ import random
 import sys
 
 def main():
-    nfg = read_game('split_steal.txt')
+    nfg = read_game('prog4A.txt')
+    print("--------- prog4A.txt ----------")
+    print(nfg)
     print("strongly dominated", find_strongly_dominated(nfg))
     print("weakly dominated", find_weakly_dominated(nfg))
     print("pure nash", find_pure_nash_equilibria(nfg))
     print("pareto optimal", find_pareto_optimal(nfg))
     print("minimax", find_minimax(nfg))
     print("maximin", find_maximin(nfg))
-    repeated_play(nfg, 12, tit_for_tat, jester)
-    print(nfg)
+
+    print("--------- repeated_play ----------")
+    split = read_game('split_steal.txt')
+    print(split)
+    repeated_play(split, 12, tit_for_tat, jester)
 
 
 Rewards = tuple[int, int]
